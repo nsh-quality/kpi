@@ -341,7 +341,8 @@ async function liveBackend(){
  const app=A.initializeApp(FIREBASE_CONFIG),auth=U.getAuth(app);
  let db;try{db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});}catch(e){db=F.getFirestore(app);}
  await U.setPersistence(auth,U.browserSessionPersistence);
- const fix=x=>x===NOWS?F.serverTimestamp():Array.isArray(x)?x.map(fix):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).filter(([,v])=>v!==undefined).map(([k,v])=>[k,fix(v)])):x;
+ /* التواريخ القادمة من Firestore كائنات خاصة تُرسل كما هي، وإلا رفضت القواعد الحفظ لأنها تغيّرت */
+ const fix=x=>x===NOWS?F.serverTimestamp():Array.isArray(x)?x.map(fix):x&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype?Object.fromEntries(Object.entries(x).filter(([,v])=>v!==undefined).map(([k,v])=>[k,fix(v)])):x;
  const out=d=>d.data({serverTimestamps:'estimate'});
  const qq=(c,eq,o)=>F.query(F.collection(db,c),...eq.map(([k,v])=>F.where(k,'==',v)),...(o?[F.orderBy(o,'desc'),F.limit(150)]:[]));
  return{
@@ -639,7 +640,7 @@ const plural=(n,a,b,c,d)=>n===1?a:n===2?b:n%100>=3&&n%100<=10?n+' '+c:n+' '+d;
 const facList=()=>Object.entries(CFG.facilities||{}).map(([id,f])=>({id,...f})).filter(f=>f.n&&!f.stop).sort((a,b)=>a.o-b.o);
 const fn=id=>(CFG.facilities[id]||{}).n||id;
 const inds=()=>IND.filter(i=>!((CFG.indicators||{})[i.id]||{}).stop&&(!ME||ME.role!=='lead'||ME.inds.includes(i.id)));
-const toDate=t=>!t?null:t.toDate?t.toDate():new Date(t);
+const toDate=t=>!t?null:t.toDate?t.toDate():t.seconds!==undefined?new Date(t.seconds*1000):new Date(t);
 const dt=t=>{t=toDate(t);return t?t.getDate()+' '+MN[t.getMonth()]+'، '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'';};
 function noon(v,i,o={}){const y=S.year,has=v!==null&&v!==undefined,m=has?met(i,v,y):null,f=has?fillOf(i,v,y):0,dot=!has?'#A9B4D0':m===null?'#6F82BC':m?'#12A89B':'#E8663F',tr='#DCE3F1';
  const big=o.big,vb=big?'8 22 144 118':'26 44 108 84',d=big?'M140 52V70A60 60 0 0 1 20 70V52':'M121 62V74A41 41 0 0 1 39 74V62',c=big?'cx="80" cy="41" r="14"':'cx="80" cy="63" r="16"',t=big?fmt(i,has?v:null):'';
