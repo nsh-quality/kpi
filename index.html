@@ -339,7 +339,8 @@ async function liveBackend(){
  const V='https://www.gstatic.com/firebasejs/13.5.1/';
  const[A,U,F]=await Promise.all([import(V+'firebase-app.js'),import(V+'firebase-auth.js'),import(V+'firebase-firestore.js')]);
  const app=A.initializeApp(FIREBASE_CONFIG),auth=U.getAuth(app);
- let db;try{db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});}catch(e){db=F.getFirestore(app);}
+ /* ذاكرة مستقلة لكل لسان: الذاكرة المشتركة تخلط صلاحيات الحسابات عند فتح أكثر من حساب في المتصفح نفسه */
+ const db=F.initializeFirestore(app,{localCache:F.memoryLocalCache()});
  await U.setPersistence(auth,U.browserSessionPersistence);
  /* التواريخ القادمة من Firestore كائنات خاصة تُرسل كما هي، وإلا رفضت القواعد الحفظ لأنها تغيّرت */
  const fix=x=>x===NOWS?F.serverTimestamp():Array.isArray(x)?x.map(fix):x&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype?Object.fromEntries(Object.entries(x).filter(([,v])=>v!==undefined).map(([k,v])=>[k,fix(v)])):x;
@@ -348,7 +349,8 @@ async function liveBackend(){
  return{
   onAuth:cb=>U.onAuthStateChanged(auth,u=>cb(u&&{uid:u.uid,email:u.email})),
   login:(n,p)=>U.signInWithEmailAndPassword(auth,emailOf(n),p),
-  async logout(){try{await U.signOut(auth);await F.terminate(db);await F.clearIndexedDbPersistence(db);}catch(e){}location.reload();},
+  async logout(){try{await U.signOut(auth);await F.terminate(db);}catch(e){}location.reload();},
+  drop:()=>U.signOut(auth),
   async get(p){const s=await F.getDoc(F.doc(db,p));return s.exists()?out(s):null;},
   sub:(p,cb,er)=>F.onSnapshot(F.doc(db,p),s=>cb(s.exists()?out(s):null),er),
   subQ:(c,eq,cb,er)=>F.onSnapshot(qq(c,eq),s=>cb(s.docs.map(d=>({id:d.id,...out(d)}))),er),
@@ -375,6 +377,7 @@ function demoBackend(){
   onAuth(cb){authCb=cb;setTimeout(()=>cb(null),0);},
   async login(n,p){const u=all('qk_users',[['username',n]])[0];if(!u||p!==(PW[u.id]||'12345678'))throw{code:'auth/invalid-credential'};cur=u.id;authCb({uid:u.id,email:n});},
   async logout(){cur=null;subs.length=0;authCb(null);},
+  async drop(){cur=null;},
   async get(p){return D[p]?cl(D[p]):null;},
   sub:(p,cb)=>reg(()=>cb(D[p]?cl(D[p]):null)),
   subQ:(c,eq,cb)=>reg(()=>cb(cl(all(c,eq)))),
@@ -1105,7 +1108,8 @@ async function enter(a){
 (async()=>{try{const b=sessionStorage.getItem('iq_bye');if(b){S.err=b;sessionStorage.removeItem('iq_bye');}}catch(e){}
  try{B=LIVE?await liveBackend():demoBackend();}catch(e){console.error(e);$('#app').innerHTML='<div class="load">تعذر الاتصال بـFirebase. تأكد من الإنترنت ثم حدّث الصفحة.</div>';return;}
  if(!LIVE)demoSeed(B);render();
- B.onAuth(a=>{if(a)enter(a).catch(e=>{console.error(e);S.busy=false;S.err=e.code==='permission-denied'?'رُفض الوصول. تأكد من نشر قواعد Firestore ومن بريد المدير فيها.':'تعذر تحميل حسابك. حاول مرة أخرى.';render();});else if(!ME){S.np=null;render();}});
+ const fail=async(a,e)=>{console.error(e);const ad=a.email===emailOf('admin'),dn=e.code==='permission-denied';S.err=dn&&ad?'رُفض الوصول. حاول مرة أخرى، وإن تكرر فتأكد من نشر قواعد Firestore ومن بريد المدير فيها.':dn?'تعذر فتح حسابك الآن. حاول مرة أخرى، وإن تكرر فتواصل مع قسم الجودة.':'تعذر تحميل حسابك. تأكد من الإنترنت وحاول مرة أخرى.';S.busy=false;S.np=null;clearSubs();ME=null;try{await B.drop();}catch(x){}render();};
+ B.onAuth(a=>{if(a)enter(a).catch(()=>new Promise(z=>setTimeout(z,900)).then(()=>enter(a))).catch(e=>fail(a,e));else if(!ME){S.np=null;render();}});
 })();
 </script>
 </body>
